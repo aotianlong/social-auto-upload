@@ -1,6 +1,7 @@
 """X 作品提交后的只读核验：作者 handle、正文、标题与媒体数量。"""
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from pathlib import Path
@@ -111,13 +112,24 @@ async def _verify_tweet(
     if _normalize_text(expected_text) and not _text_matches(expected_text, actual_text):
         differences.append("推文正文与结果文件不一致")
     if expect_video:
-        video_count = await main.locator(
-            'video, [data-testid="videoPlayer"]'
-        ).count()
+        video_locator = main.locator('video, [data-testid="videoPlayer"]')
+        if await video_locator.count() < 1:
+            try:
+                await video_locator.first.wait_for(state="attached", timeout=15000)
+            except Exception:
+                pass
+        video_count = await video_locator.count()
         if video_count < 1:
             differences.append("未找到视频媒体")
     elif expected_image_count > 0:
-        photo_count = await main.locator('[data-testid="tweetPhoto"]').count()
+        photo_locator = main.locator('[data-testid="tweetPhoto"]')
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 15
+        while await photo_locator.count() < expected_image_count:
+            if loop.time() >= deadline:
+                break
+            await asyncio.sleep(0.5)
+        photo_count = await photo_locator.count()
         if photo_count < expected_image_count:
             differences.append(
                 f"图片数量不符：期望 {expected_image_count}，实际 {photo_count}"
