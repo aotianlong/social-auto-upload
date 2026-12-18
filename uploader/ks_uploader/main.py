@@ -591,6 +591,7 @@ class KSVideo(KSBaseUploader):
             return
 
         kuaishou_logger.info(_msg("🖼️", "小人准备设置封面"))
+        await self.close_guide_overlay(page)
 
         cover_label = page.locator("span").filter(has_text="封面设置")
         await cover_label.wait_for(state="visible", timeout=30000)
@@ -701,6 +702,7 @@ class KSVideo(KSBaseUploader):
                     f"等待快手视频上传完成超时（>{KUAISHOU_UPLOAD_TIMEOUT_SECONDS}秒），已停止发布"
                 )
 
+            await self.close_guide_overlay(page)
             await self.set_thumbnail(page)
 
             await self.apply_collection(page)
@@ -711,6 +713,7 @@ class KSVideo(KSBaseUploader):
             last_publish_error = None
             for attempt in range(1, KUAISHOU_PUBLISH_ATTEMPTS + 1):
                 try:
+                    await self.close_guide_overlay(page)
                     confirmed = await _click_visible_publish_confirm(page)
                     if not confirmed:
                         publish_button = page.get_by_text("发布", exact=True)
