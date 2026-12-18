@@ -27,6 +27,9 @@ MEDIA_ERROR_PATTERN = re.compile(
     r"exceeds the maximum|too large|something went wrong)",
     re.IGNORECASE,
 )
+MEDIA_BUSY_PATTERN = re.compile(
+    r"(Uploading|Processing|Preparing media)", re.IGNORECASE
+)
 
 
 class CreateTweetRecorder:
@@ -236,7 +239,14 @@ async def wait_media_ready(
             )
         button = await find_post_button(page)
         ready = await button_ready(button)
-        progress = await page.locator('[role="progressbar"]:visible').count()
+        attachments = page.locator('[data-testid="attachments"]')
+        attachment_text = ""
+        if await attachments.count():
+            try:
+                attachment_text = "\n".join(await attachments.all_inner_texts())
+            except Exception:
+                attachment_text = ""
+        busy = bool(MEDIA_BUSY_PATTERN.search(attachment_text))
         preview_ok = True
         if is_video or expected_images:
             remove_count = await page.locator('[data-testid="removeMedia"]').count()
@@ -248,7 +258,7 @@ async def wait_media_ready(
                 preview_ok = (
                     image_count >= expected_images or remove_count >= expected_images
                 )
-        if ready and progress == 0 and preview_ok:
+        if ready and not busy and preview_ok:
             stable += 1
             if stable >= 2:
                 return
