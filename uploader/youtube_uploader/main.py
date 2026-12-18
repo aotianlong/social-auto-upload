@@ -12,6 +12,7 @@ Login is interactive (Google account, no QR code): the browser opens, the user s
 the storage_state is saved. Reuse it afterwards for fully unattended uploads.
 """
 import asyncio
+import platform
 from pathlib import Path
 
 from patchright.async_api import Page, Playwright, async_playwright
@@ -37,6 +38,21 @@ def _msg(emoji: str, text: str) -> str:
     return f"{emoji} {text}"
 
 
+def _desktop_user_agent(version: str) -> str:
+    """无头模式下 Studio 会把 HeadlessChrome UA 判成不支持的浏览器，替换为桌面 Chrome UA。"""
+    if platform.system() == "Windows":
+        platform_token = "Windows NT 10.0; Win64; x64"
+    elif platform.system() == "Darwin":
+        platform_token = "Macintosh; Intel Mac OS X 10_15_7"
+    else:
+        platform_token = "X11; Linux x86_64"
+    major = str(version).split(".")[0] or "120"
+    return (
+        f"Mozilla/5.0 ({platform_token}) AppleWebKit/537.36 "
+        f"(KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36"
+    )
+
+
 def _build_login_result(success, status, message, account_file, current_url=""):
     return {
         "success": success,
@@ -52,7 +68,10 @@ async def cookie_auth(account_file) -> bool:
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(headless=True, channel="chrome")
         try:
-            context = await browser.new_context(storage_state=account_file)
+            context = await browser.new_context(
+                storage_state=account_file,
+                user_agent=_desktop_user_agent(browser.version),
+            )
             context = await set_init_script(context)
             page = await context.new_page()
             await page.goto(STUDIO_URL, wait_until="domcontentloaded")
@@ -197,12 +216,23 @@ class YouTubeVideo(BaseVideoUploader):
         self.debug = debug
         self.headless = headless
 
+    def set_publish_date(self, publish_date):
+        validated = self.validate_publish_date(publish_date)
+        if validated not in (None, 0):
+            raise NotImplementedError(
+                "YouTube 上传暂未实现定时发布，请先在 Studio 手动设置发布时间"
+            )
+        return 0
+
     async def upload(self, playwright: Playwright) -> None:
         browser = await playwright.chromium.launch(
             headless=self.headless, channel="chrome",
             proxy={"server": YT_PROXY} if YT_PROXY else None,
         )
-        context = await browser.new_context(storage_state=self.account_file)
+        context_kwargs = {"storage_state": self.account_file}
+        if self.headless:
+            context_kwargs["user_agent"] = _desktop_user_agent(browser.version)
+        context = await browser.new_context(**context_kwargs)
         context = await set_init_script(context)
         page = await context.new_page()
         page.set_default_timeout(60000)
