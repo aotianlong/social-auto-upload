@@ -496,7 +496,13 @@ async def submit_existing_composer(
     baseline = recorder.mark()
     if on_clicking is not None:
         on_clicking()
-    await button.click()
+    try:
+        await button.click(timeout=8000)
+    except Exception as click_error:
+        try:
+            await button.evaluate("(el) => el.click()")
+        except Exception:
+            raise click_error
     outcome = await recorder.wait_after(baseline, timeout_ms=timeout_ms)
     if outcome is None:
         raise XError(
