@@ -5,6 +5,11 @@ import json
 
 from uploader.x_uploader.article import XArticleUpload
 from uploader.x_uploader.constants import REPLY_SCOPES
+from uploader.x_uploader.fetch import (
+    SEARCH_TABS,
+    XSearchFetch,
+    XUserTweetsFetch,
+)
 from uploader.x_uploader.post import XPostUpload, XThreadUpload
 from uploader.x_uploader.session import check_x_account, login_x_account
 from uploader.x_uploader.verify import verify_x_result
@@ -22,7 +27,7 @@ def register(platform_parsers):
     """声明本平台命令、参数及合法选项。"""
     schedule_help = SCHEDULE_FORMAT.replace("%", "%%")
     x_parser = platform_parsers.add_parser(
-        "x", help="X（Twitter）登录、推文/Thread/长文/视频发布与核验"
+        "x", help="X（Twitter）登录、内容采集、推文/Thread/长文/视频发布与核验"
     )
     actions = x_parser.add_subparsers(dest="action", required=True)
 
@@ -128,6 +133,36 @@ def register(platform_parsers):
     video.add_argument("--proxy", help="Chromium 代理地址，如 http://127.0.0.1:7890")
     video.set_defaults(headless=False)
 
+    search = actions.add_parser("search", help="只读：按关键词抓取 X 搜索结果推文")
+    search.add_argument("--account", required=True, help="本地会话别名")
+    search.add_argument("--query", required=True, help="X 搜索查询（支持 OR 等搜索语法）")
+    search.add_argument(
+        "--count", type=int, default=20, help="期望抓取的推文条数（1-100，默认 20）"
+    )
+    search.add_argument(
+        "--tab", choices=sorted(SEARCH_TABS), default="top",
+        help="搜索标签：top（热门，默认）或 latest（最新）",
+    )
+    add_runtime_flags(search)
+    search.add_argument("--proxy", help="Chromium 代理地址，如 http://127.0.0.1:7890")
+
+    user_tweets = actions.add_parser(
+        "user-tweets", help="只读：抓取指定 X 账号主页的最新推文"
+    )
+    user_tweets.add_argument("--account", required=True, help="本地会话别名")
+    user_tweets.add_argument(
+        "--username", required=True, help="目标 X 用户名（不含 @）"
+    )
+    user_tweets.add_argument(
+        "--count", type=int, default=20, help="期望抓取的推文条数（1-100，默认 20）"
+    )
+    user_tweets.add_argument(
+        "--include-replies", action="store_true", default=False,
+        help="同时抓取回复推文（/with_replies）",
+    )
+    add_runtime_flags(user_tweets)
+    user_tweets.add_argument("--proxy", help="Chromium 代理地址，如 http://127.0.0.1:7890")
+
 
 async def run(args):
     """执行本平台命令；发布结果 JSON 由各上传类写入账号目录 x_results/。"""
@@ -156,6 +191,34 @@ async def run(args):
         )
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0 if result.get("verified") else 1
+    if args.action == "search":
+        app = XSearchFetch(
+            account_name=account_name,
+            account_file=account_file,
+            query=args.query,
+            count=args.count,
+            tab=args.tab,
+            headless=args.headless,
+            debug=args.debug,
+            proxy=proxy,
+        )
+        result = await app.main()
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("status") == "success" else 1
+    if args.action == "user-tweets":
+        app = XUserTweetsFetch(
+            account_name=account_name,
+            account_file=account_file,
+            username=args.username,
+            count=args.count,
+            include_replies=args.include_replies,
+            headless=args.headless,
+            debug=args.debug,
+            proxy=proxy,
+        )
+        result = await app.main()
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("status") == "success" else 1
     if args.action == "upload-article":
         app = XArticleUpload(
             account_name=account_name,

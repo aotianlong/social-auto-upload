@@ -25,6 +25,8 @@ summary: 使用 sau x 登录 X 并发布 Article 长文、单条/Thread 图文�
 | Thread 推文串 | `sau x upload-thread ...` | 按 `---` 分段发布一串按序回复的推文 |
 | 视频发布 | `sau x upload-video ...` | 上传单个视频并配正文发布 |
 | 作品核对 | `sau x verify --account <name> --result <json>` | 只读打开结果文件中的原作品链接核对内容 |
+| 关键词采集 | `sau x search --account <name> --query <关键词>` | 只读抓取 X 搜索结果（`--tab top|latest`，默认 `top`） |
+| 账号推文采集 | `sau x user-tweets --account <name> --username <handle>` | 只读抓取指定账号主页最新推文（可选 `--include-replies`） |
 
 `--account` 是本地会话别名，无须与 X handle 相同；账号密码、验证码在登录窗口由用户本人输入，不写进命令、源码或会话记录。
 

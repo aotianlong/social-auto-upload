@@ -100,6 +100,35 @@ sau x upload-video --account <name> --file <视频.mp4> --text "<正文>" \
 - `--text` 按 X 加权规则 ≤280（含视频时同样校验）；可选 `--thumbnail` 本地 JPEG/PNG。
 - 视频转码进度、上传超时或平台审核提示按命令输出处理；结果未知时走核验流程，不重传。
 
+## 5. 关键词搜索采集（只读）
+
+```bash
+sau x search --account <name> --query "<搜索查询>" \
+  [--count 20] [--tab top|latest] [--headless] [--debug] [--proxy <url>]
+```
+
+规则：
+
+- 只读打开 X 搜索结果页，不发布、不互动、不修改任何内容。
+- `--query` 必填，支持 X 搜索语法（如 `OR`、引号、`from:` 等），按原样 URL 编码后访问。
+- `--count`：期望抓取条数，默认 20，范围 1-100（超过 100 按 100 处理）；通过滚动页面去重收集，达到条数或页面不再增长时停止。
+- `--tab`：`top`（热门，默认）或 `latest`（最新，对应页面 `live`）。
+- `--headless` / `--debug` / `--proxy` 含义同其他命令；登录态失效返回 `cookie_expired`。
+
+## 6. 账号最新推文采集（只读）
+
+```bash
+sau x user-tweets --account <name> --username <handle> \
+  [--count 20] [--include-replies] [--headless] [--debug] [--proxy <url>]
+```
+
+规则：
+
+- 只读打开 `https://x.com/<username>` 时间线抓取推文；`--include-replies` 时访问 `/with_replies`。
+- `--username` 必填，不含 `@`，需符合 X handle 规则（1-20 位字母/数字/下划线）。
+- `--count` 规则同 `search`；目标账号不存在或不可访问返回 `account_not_found`。
+- 每条推文输出 `url`、`status_id`、`author`、`author_handle`、`author_name`、`text`、`posted_at`（UTC ISO 时间）、`images`、`video_url`、`reply_count`、`retweet_count`、`like_count`、`bookmark_count`、`view_count`；计数为页面展示的原始量级字符串（如 `1.2K`）。
+
 ## 加权长度计算
 
 按 X 的加权计数规则校验（与普通 Python `len()` 不同）：
@@ -147,6 +176,8 @@ sau x upload-video --account <name> --file <视频.mp4> --text "<正文>" \
 | `partial_published` | Thread 部分推文已成功提交、后续失败或未知 | 保留已发 `post_ids`/`urls`；先核查再手动续发，不要整串重跑 |
 | `submission_unknown` | 已点击提交/上传但未取得平台确认 | **禁止重试**；先 `verify` 或到主页/后台核对，确认不存在后才考虑重新提交 |
 | `failed` | 提交前校验或平台明确拒绝 | 保留 `error` 与截图；按错误原因修正后重试 |
+
+只读采集命令（`search` / `user-tweets`）成功后 `status` 为 `success`，结果额外包含 `tweets`（规整后的推文列表）与 `tweet_count`，并写入对应 `result_file`；失败时退出码非零且 `status` 为 `failed`、`error` 含错误码与说明。
 
 ## 核验命令
 
